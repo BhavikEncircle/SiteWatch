@@ -1,0 +1,82 @@
+import type { CrawlerResult, DiscoveredLink } from '@/lib/types';
+import { launchScannerBrowser, scanBrowserPage } from '../browser';
+import type { PageSnapshot, ScannerOptions } from '../types';
+
+interface CrawlOutput {
+  result: CrawlerResult;
+  snapshots: PageSnapshot[];
+}
+
+function normalizedHostname(value: string): string {
+  return new URL(value).hostname.toLowerCase().replace(/^www\./, '');
+}
+
+function normalizeCrawlUrl(value: string): string {
+  const url = new URL(value);
+  url.hash = '';
+  if (url.pathname !== '/') url.pathname = url.pathname.replace(/\/$/, '');
+  return url.toString();
+}
+
+export async function crawlWebsite(startUrl: string, options: ScannerOptions): Promise<CrawlOutput> {
+  const { browser, context } = await launchScannerBrowser(options.emulateMobile);
+  const queue: Array<{ url: string; depth: number }> = [{ url: normalizeCrawlUrl(startUrl), depth: 0 }];
+  const visited = new Set<string>();
+  const snapshots: PageSnapshot[] = [];
+  const discoveredLinks = new Map<string, DiscoveredLink>();
+  let siteHostname: string | undefined;
+
+  try {
+    while (queue.length > 0 && snapshots.length < options.maxPages) {
+      if (options.signal?.aborted) throw new DOMException('Scan cancelled.', 'AbortError');
+      const next = queue.shift();
+      if (!next || visited.has(next.url)) continue;
+      visited.add(next.url);
+
+      const snapshot = await scanBrowserPage(context, next.url, next.depth, siteHostname);
+      if (!siteHostname) siteHostname = normalizedHostname(snapshot.url);
+      snapshots.push(snapshot);
+
+      for (const link of snapshot.links) {
+        if (!discoveredLinks.has(link.url)) discoveredLinks.set(link.url, link);
+        if (!link.internal || next.depth >= options.scanDepth) continue;
+        const crawlUrl = normalizeCrawlUrl(link.url);
+        if (!visited.has(crawlUrl) && !queue.some((entry) => entry.url === crawlUrl)) {
+          queue.push({ url: crawlUrl, depth: next.depth + 1 });
+        }
+      }
+
+      options.onProgress?.(
+        'crawl',
+        'active',
+        `Crawled ${snapshots.length} page${snapshots.length === 1 ? '' : 's'}; ${queue.length} queued.`,
+      );
+    }
+  } finally {
+    await context.close().catch(() => undefined);
+    await browser.close().catch(() => undefined);
+  }
+
+  if (snapshots.length === 0) throw new Error('The website could not be loaded.');
+  const links = [...discoveredLinks.values()];
+
+  return {
+    snapshots,
+    result: {
+      startUrl,
+      finalUrl: snapshots[0].url,
+      pagesCrawled: snapshots.length,
+      internalLinks: links.filter((link) => link.internal).length,
+      externalLinks: links.filter((link) => !link.internal).length,
+      pages: snapshots.map(({ url, title, statusCode, loadTimeMs, depth }) => ({
+        url,
+        title,
+        statusCode,
+        loadTimeMs,
+        depth,
+      })),
+      links,
+    },
+  };
+}
+

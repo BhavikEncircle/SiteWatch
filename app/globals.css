@@ -1,26 +1,87 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* ── Surfaces ── */
+  --color-ground:    #F4F6FA;
+  --color-surface:   #FFFFFF;
+  --color-sunken:    #EDF0F5;
+
+  /* ── Borders ── */
+  --color-border:    #DDE1EC;
+  --color-border-2:  #C6CCDA;
+
+  /* ── Text ── */
+  --color-ink:       #0A1323;
+  --color-ink-2:     #47556A;
+  --color-ink-3:     #8B95A6;
+
+  /* ── Accent (cobalt) ── */
+  --color-accent:     #0052CC;
+  --color-accent-dim: #0042A8;
+  --color-accent-tint:#EBF0FF;
+  --color-accent-deep:#003080;
+
+  /* ── Semantic ── */
+  --color-pass:      #166534;
+  --color-pass-tint: #DCFCE7;
+  --color-warn:      #92400E;
+  --color-warn-tint: #FEF3C7;
+  --color-crit:      #991B1B;
+  --color-crit-tint: #FEE2E2;
+  --color-info:      #0C4A6E;
+  --color-info-tint: #E0F2FE;
+
+  /* ── Typography ── */
+  --font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), "SF Mono", "Fira Code", ui-monospace, monospace;
+
+  /* ── Radii ── */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius:    7px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 2px rgba(10,19,35,.06), 0 0 0 1px rgba(10,19,35,.07);
+  --shadow:    0 3px 10px rgba(10,19,35,.08), 0 0 0 1px rgba(10,19,35,.07);
+  --shadow-lg: 0 8px 24px rgba(10,19,35,.10), 0 0 0 1px rgba(10,19,35,.07);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* ── Reset ── */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-size: 15px;
+  line-height: 1.65;
 }
+
+h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+
+/* ── Focus ring ── */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ── Scrollbars ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-2);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-ink-3); }
+
+/* ── Numeric tabular ── */
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ── Mono path ── */
+.mono { font-family: var(--font-mono); }
