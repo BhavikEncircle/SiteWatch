@@ -1,7 +1,3 @@
-import { existsSync } from 'node:fs';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import AxeBuilder from '@axe-core/playwright';
-import { load } from 'cheerio';
 import type {
   AccessibilityViolation,
   BrowserMessage,
@@ -9,6 +5,10 @@ import type {
   FailedNetworkRequest,
   ImageResult,
 } from '@/lib/types';
+import AxeBuilder from '@axe-core/playwright';
+import { load } from 'cheerio';
+import { existsSync } from 'node:fs';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { isPublicWebUrl } from './security';
 import type { PageSnapshot } from './types';
 
@@ -95,17 +95,33 @@ function extractLinks(html: string, pageUrl: string, siteHostname?: string): Dis
   return [...links.values()];
 }
 
+async function autoScroll(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
+    let previousHeight = -1;
+    for (let i = 0; i < 50; i++) {
+      window.scrollBy(0, step);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const currentHeight = document.body.scrollHeight;
+      if (window.scrollY + window.innerHeight >= currentHeight && currentHeight === previousHeight) break;
+      previousHeight = currentHeight;
+    }
+    window.scrollTo(0, 0);
+  });
+}
+
 async function extractImages(page: Page, pageUrl: string): Promise<ImageResult[]> {
   return page.locator('img').evaluateAll((elements, currentPageUrl) =>
-    elements.map((element) => {
-      const image = element as HTMLImageElement;
-      return {
-        pageUrl: currentPageUrl,
-        url: image.currentSrc || image.src || image.getAttribute('src') || '',
-        alt: image.hasAttribute('alt') ? image.getAttribute('alt') : null,
-        missing: Boolean(image.getAttribute('src')) && (!image.complete || image.naturalWidth === 0),
-      };
-    }), pageUrl);
+    elements
+      .map((element) => {
+        const image = element as HTMLImageElement;
+        return {
+          pageUrl: currentPageUrl,
+          url: image.currentSrc || image.src || image.getAttribute('src') || '',
+          alt: image.hasAttribute('alt') ? image.getAttribute('alt') : null,
+        };
+      })
+      .filter((image) => image.url), pageUrl);
 }
 
 async function runAccessibility(page: Page, pageUrl: string): Promise<AccessibilityViolation[]> {
@@ -152,11 +168,13 @@ export async function scanBrowserPage(
     pageErrors.push({ pageUrl: page.url() || requestedUrl, message: error.message });
   });
   page.on('requestfailed', (request) => {
+    const errorText = request.failure()?.errorText ?? 'Network request failed';
+    if (errorText === 'net::ERR_ABORTED') return;
     failedNetworkRequests.push({
       pageUrl: page.url() || requestedUrl,
       url: request.url(),
       method: request.method(),
-      error: request.failure()?.errorText ?? 'Network request failed',
+      error: errorText,
     });
   });
 
@@ -168,6 +186,8 @@ export async function scanBrowserPage(
     const response = await page.goto(requestedUrl, { waitUntil: 'domcontentloaded', timeout: 25_000 });
     statusCode = response?.status() ?? null;
     await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
+    await autoScroll(page).catch(() => undefined);
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
   } catch (error) {
     navigationError = error as Error;
   }

@@ -537,6 +537,24 @@ export default function ReportClient({ id }: { id: string }) {
 
           {/* ── Overview ── */}
           <section id="overview">
+            {report.blockedAccess && (
+              <div
+                className="rounded-[14px] border p-4 mb-4 flex gap-3 items-start"
+                style={{ background: severityTintColor('critical'), borderColor: severityColor('critical') }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="shrink-0 mt-0.5" style={{ color: severityColor('critical') }}>
+                  <path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <div>
+                  <p className="text-[13px] font-bold" style={{ color: severityColor('critical') }}>
+                    Scan likely blocked by bot protection (HTTP {report.blockedAccess.statusCode})
+                  </p>
+                  <p className="text-[13px] mt-1" style={{ color: 'var(--color-ink-2)' }}>
+                    {report.blockedAccess.message}
+                  </p>
+                </div>
+              </div>
+            )}
             <div
               className="rounded-[14px] border p-6 flex items-center gap-6"
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}

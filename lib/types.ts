@@ -112,6 +112,10 @@ export interface ScanReport {
   aiNote?: string;
   recommendations: Recommendation[];
   pages: PageResult[];
+  blockedAccess?: {
+    statusCode: number | null;
+    message: string;
+  };
   meta: {
     pagesScanned: number;
     linksChecked: number;
@@ -190,12 +194,16 @@ export interface ImageResult {
   pageUrl: string;
   url: string;
   alt: string | null;
-  missing: boolean;
+}
+
+export interface BrokenImageResult extends ImageResult {
+  statusCode: number | null;
+  error?: string;
 }
 
 export interface AssetsResult {
   imagesChecked: number;
-  missingImages: ImageResult[];
+  missingImages: BrokenImageResult[];
   images: ImageResult[];
 }
 

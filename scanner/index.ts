@@ -23,7 +23,7 @@ import { assertPublicWebUrl } from './security';
 import { crawlWebsite } from './crawler';
 import { checkBrokenLinks } from './modules/broken-links';
 import { analyzeConsoleErrors } from './modules/console-errors';
-import { analyzeImages } from './modules/images';
+import { checkImages } from './modules/images';
 import { analyzeAccessibility } from './modules/accessibility';
 import { analyzeSeo } from './modules/seo';
 import { scanRobots } from './modules/robots';
@@ -35,6 +35,11 @@ import type { ScannerOptions } from './types';
 export interface RunScanOptions extends Partial<Omit<ScannerOptions, 'onProgress'>> {
   onProgress?: ScannerOptions['onProgress'];
 }
+
+// Status codes commonly returned by bot-protection/WAF challenge pages
+// (Cloudflare, Vercel Security Checkpoint, etc.) when they block or
+// interstitial-challenge an automated browser instead of serving the page.
+const BOT_PROTECTION_STATUS_CODES = new Set([401, 403, 429, 503]);
 
 function pageLabel(url: string): string {
   try {
@@ -116,6 +121,17 @@ function expectedImprovement(category: Issue['category'], severity: Severity): s
     console: severity === 'critical' ? 'Prevents visible feature breakage or crashes.' : 'Reduces runtime noise and failed background behavior.',
   };
   return improvements[category];
+}
+
+function dedupeByKey<T>(items: T[], keyFn: (item: T) => string): Array<{ item: T; occurrences: number }> {
+  const grouped = new Map<string, { item: T; occurrences: number }>();
+  for (const item of items) {
+    const key = keyFn(item);
+    const existing = grouped.get(key);
+    if (existing) existing.occurrences += 1;
+    else grouped.set(key, { item, occurrences: 1 });
+  }
+  return [...grouped.values()];
 }
 
 function normalizeIssue(issue: Omit<Issue, 'id'>): Omit<Issue, 'id'> {
@@ -432,7 +448,9 @@ function createIssues(input: {
       severity: 'critical',
       category: 'images',
       title: 'Image failed to load',
-      description: image.url ? `${image.url} did not render successfully.` : 'An image has an empty or unusable source.',
+      description: image.url
+        ? `${image.url} returned ${image.statusCode ? `HTTP ${image.statusCode}` : image.error ?? 'an unsuccessful response'}.`
+        : 'An image has an empty or unusable source.',
       page: pageLabel(image.pageUrl),
       element: image.url || '<img>',
       howToFix: 'Correct the image URL and verify that the asset returns a successful image response.',
@@ -443,12 +461,14 @@ function createIssues(input: {
     });
   }
 
-  for (const error of input.console.pageErrors) {
+  const repeatedNote = (occurrences: number) => (occurrences > 1 ? ` (repeated ${occurrences} times on this page during the scan)` : '');
+
+  for (const { item: error, occurrences } of dedupeByKey(input.console.pageErrors, (e) => `${e.pageUrl} ${e.message}`)) {
     add({
       severity: 'critical',
       category: 'console',
       title: 'Unhandled page error',
-      description: error.message,
+      description: `${error.message}${repeatedNote(occurrences)}`,
       page: pageLabel(error.pageUrl),
       howToFix: 'Reproduce the error in the browser and fix the responsible JavaScript exception.',
       currentImpact: 'A JavaScript exception occurred while the page was running.',
@@ -456,12 +476,12 @@ function createIssues(input: {
       difficulty: 'Medium',
     });
   }
-  for (const error of input.console.consoleErrors) {
+  for (const { item: error, occurrences } of dedupeByKey(input.console.consoleErrors, (e) => `${e.pageUrl} ${e.source ?? ''} ${e.message}`)) {
     add({
       severity: 'warning',
       category: 'console',
       title: 'Browser console error',
-      description: error.message,
+      description: `${error.message}${repeatedNote(occurrences)}`,
       page: pageLabel(error.pageUrl),
       element: error.source,
       howToFix: 'Inspect the browser console and resolve the underlying application or resource error.',
@@ -470,12 +490,24 @@ function createIssues(input: {
       difficulty: 'Medium',
     });
   }
-  for (const request of input.console.failedNetworkRequests) {
+  const corsBlockedRequestKeys = new Set(
+    input.console.consoleErrors
+      .map((error) => {
+        const match = error.message.match(/Access to fetch at '([^']+)'.*blocked by CORS policy/i);
+        return match ? `${error.pageUrl} ${match[1]}` : null;
+      })
+      .filter((key): key is string => key !== null),
+  );
+  const nonCorsFailedRequests = input.console.failedNetworkRequests.filter(
+    (request) => !corsBlockedRequestKeys.has(`${request.pageUrl} ${request.url}`),
+  );
+
+  for (const { item: request, occurrences } of dedupeByKey(nonCorsFailedRequests, (r) => `${r.pageUrl} ${r.method} ${r.url} ${r.error}`)) {
     add({
       severity: 'warning',
       category: 'console',
       title: 'Network request failed',
-      description: `${request.method} ${request.url}: ${request.error}`,
+      description: `${request.method} ${request.url}: ${request.error}${repeatedNote(occurrences)}`,
       page: pageLabel(request.pageUrl),
       howToFix: 'Verify the request URL, server availability, CORS policy, and client-side request handling.',
       currentImpact: 'A browser request failed while rendering or interacting with the page.',
@@ -661,6 +693,12 @@ function categoryScores(result: LighthouseResult): CategoryScores {
 }
 
 async function runLighthouseSet(url: string, options: ScannerOptions): Promise<LighthouseResultSet> {
+  // NOTE: desktop and mobile runs must stay sequential — the lighthouse npm
+  // package uses global performance.mark/measure internally, so two runs in
+  // the same Node process concurrently (even against separate Chrome
+  // instances) clobber each other's marks and fail with "start
+  // lh:runner:gather performance mark has not been set". Confirmed by
+  // testing Promise.all here directly.
   const desktop = options.emulateDesktop
     ? await runLighthouse(url, 'desktop')
     : skippedLighthouseResult(url, 'desktop');
@@ -694,9 +732,19 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
   const crawl = await crawlWebsite(target.toString(), scannerOptions);
   onProgress?.('crawl', 'done', `Crawled ${crawl.result.pagesCrawled} page${crawl.result.pagesCrawled === 1 ? '' : 's'}.`);
 
+  const entryStatusCode = crawl.result.pages[0]?.statusCode ?? null;
+  const blockedAccess = entryStatusCode !== null && BOT_PROTECTION_STATUS_CODES.has(entryStatusCode)
+    ? {
+        statusCode: entryStatusCode,
+        message: `The site returned HTTP ${entryStatusCode} on the very first request. This usually means a bot-protection or WAF service (e.g. Cloudflare, Vercel Security Checkpoint) challenged or blocked the scanner before the real page loaded. The scores and issues below reflect whatever page was actually returned, not necessarily the live site — allowlist the scanner in your bot-protection settings and scan again.`,
+      }
+    : undefined;
+  if (blockedAccess) {
+    onProgress?.('crawl', 'active', `Warning: entry page returned HTTP ${blockedAccess.statusCode}, likely blocked by bot protection.`);
+  }
+
   onProgress?.('console', 'active', 'Aggregating console, page, and failed request errors.');
   const consoleResult = analyzeConsoleErrors(crawl.snapshots);
-  const assets = analyzeImages(crawl.snapshots);
   onProgress?.('console', 'done', `Collected ${consoleResult.consoleErrors.length + consoleResult.pageErrors.length} browser error${consoleResult.consoleErrors.length + consoleResult.pageErrors.length === 1 ? '' : 's'}.`);
 
   onProgress?.('accessibility', 'active', 'Aggregating axe-core WCAG checks.');
@@ -705,14 +753,22 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
 
   onProgress?.('metadata', 'active', 'Checking page metadata, robots.txt, and sitemap XML.');
   const seo = analyzeSeo(crawl.snapshots);
-  const robots = await scanRobots(crawl.result.finalUrl, options.signal);
-  const sitemap = await scanSitemap(crawl.result.finalUrl, robots.sitemapReferences, options.signal);
-  onProgress?.('metadata', 'done', `Checked SEO metadata on ${seo.pagesChecked} page${seo.pagesChecked === 1 ? '' : 's'}.`);
+  // Sitemap lookup depends on robots' sitemap references, so that pair stays
+  // sequential — but the whole chain is independent of links/images/
+  // lighthouse below, so it runs alongside them instead of blocking first.
+  const metadataPromise = (async () => {
+    const robots = await scanRobots(crawl.result.finalUrl, options.signal);
+    const sitemap = await scanSitemap(crawl.result.finalUrl, robots.sitemapReferences, options.signal);
+    onProgress?.('metadata', 'done', `Checked SEO metadata on ${seo.pagesChecked} page${seo.pagesChecked === 1 ? '' : 's'}.`);
+    return { robots, sitemap };
+  })();
 
-  onProgress?.('links', 'active', `Checking ${crawl.result.links.length} unique link${crawl.result.links.length === 1 ? '' : 's'}.`);
+  const totalImages = crawl.snapshots.reduce((count, snapshot) => count + snapshot.images.length, 0);
+  onProgress?.('links', 'active', `Checking ${crawl.result.links.length} unique link${crawl.result.links.length === 1 ? '' : 's'} and ${totalImages} image${totalImages === 1 ? '' : 's'}.`);
   const brokenLinksPromise = checkBrokenLinks(crawl.result.links, options.signal, (checked, total) => {
     if (checked === total || checked % 10 === 0) onProgress?.('links', 'active', `Checked ${checked} of ${total} links.`);
   });
+  const imagesPromise = checkImages(crawl.snapshots, options.signal);
 
   const lighthouseModes = [
     scannerOptions.emulateDesktop ? 'desktop' : undefined,
@@ -720,8 +776,13 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
   ].filter(Boolean).join(' and ');
   onProgress?.('lighthouse', 'active', `Running ${lighthouseModes} Lighthouse checks on the entry page.`);
   const lighthousePromise = runLighthouseSet(crawl.result.finalUrl, scannerOptions);
-  const [brokenLinks, lighthouse] = await Promise.all([brokenLinksPromise, lighthousePromise]);
-  onProgress?.('links', 'done', `Found ${brokenLinks.brokenLinks.length} broken link${brokenLinks.brokenLinks.length === 1 ? '' : 's'} and ${brokenLinks.redirects.length} redirect${brokenLinks.redirects.length === 1 ? '' : 's'}.`);
+  const [{ robots, sitemap }, brokenLinks, assets, lighthouse] = await Promise.all([
+    metadataPromise,
+    brokenLinksPromise,
+    imagesPromise,
+    lighthousePromise,
+  ]);
+  onProgress?.('links', 'done', `Found ${brokenLinks.brokenLinks.length} broken link${brokenLinks.brokenLinks.length === 1 ? '' : 's'}, ${brokenLinks.redirects.length} redirect${brokenLinks.redirects.length === 1 ? '' : 's'}, and ${assets.missingImages.length} broken image${assets.missingImages.length === 1 ? '' : 's'}.`);
   onProgress?.(
     'lighthouse',
     'done',
@@ -799,6 +860,7 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
       loadTimeMs: page.loadTimeMs,
       issueCount: issues.filter((issue) => issue.page === pageLabel(page.url)).length,
     })),
+    blockedAccess,
     meta: {
       pagesScanned: crawl.result.pagesCrawled,
       linksChecked: brokenLinks.checked,
