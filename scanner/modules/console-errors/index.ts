@@ -9,4 +9,3 @@ export function analyzeConsoleErrors(snapshots: PageSnapshot[]): ConsoleScanResu
     failedNetworkRequests: snapshots.flatMap((snapshot) => snapshot.failedNetworkRequests),
   };
 }
-

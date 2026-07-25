@@ -18,7 +18,7 @@ function FieldRow({
   control: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-4 py-3.5 border-b" style={{ borderColor: 'var(--color-border)' }}>
+    <div className="flex items-center gap-4 py-4 border-b" style={{ borderColor: 'var(--color-border)' }}>
       <div className="flex-1">
         <p className="text-[13.5px] font-medium" style={{ color: 'var(--color-ink)' }}>{label}</p>
         {hint && <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--color-ink-3)' }}>{hint}</p>}
@@ -35,12 +35,12 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
       role="switch"
       aria-checked={value}
       onClick={() => onChange(!value)}
-      className="w-9 h-5 rounded-full flex items-center px-0.5 transition-colors"
+      className="w-10 h-[22px] rounded-full flex items-center px-0.5 transition-colors duration-200"
       style={{ background: value ? 'var(--color-accent)' : 'var(--color-border-2)' }}
     >
       <span
-        className="w-4 h-4 rounded-full bg-white transition-transform"
-        style={{ transform: value ? 'translateX(16px)' : 'translateX(0)' }}
+        className="w-[18px] h-[18px] rounded-full bg-white transition-transform duration-200 shadow-sm"
+        style={{ transform: value ? 'translateX(18px)' : 'translateX(0)' }}
       />
     </button>
   );
@@ -59,13 +59,13 @@ function Select<T extends string>({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value as T)}
-      className="h-9 px-3 pr-8 rounded-[7px] border text-[13.5px] appearance-none cursor-pointer"
+      className="btn-ghost h-9 px-3 pr-8 rounded-[9px] border text-[13.5px] appearance-none cursor-pointer"
       style={{
         background: 'var(--color-surface)',
         borderColor: 'var(--color-border-2)',
         color: 'var(--color-ink)',
         boxShadow: 'var(--shadow-sm)',
-        backgroundImage: `url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238B95A6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
+        backgroundImage: `url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23918FA6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
         backgroundRepeat: 'no-repeat',
         backgroundPosition: 'right 10px center',
       }}
@@ -82,19 +82,27 @@ function Section({
   title,
   description,
   badge,
+  icon,
   disabled,
   children,
 }: {
   title: string;
   description: string;
   badge?: string;
+  icon: React.ReactNode;
   disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="mb-1">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold" style={{ color: 'var(--color-ink)' }}>{title}</h2>
+    <div className="mb-1 animate-in">
+      <div className="mb-3 flex items-center gap-2.5">
+        <div
+          className="w-8 h-8 rounded-[9px] flex items-center justify-center shrink-0"
+          style={{ background: 'var(--color-accent-tint)', color: 'var(--color-accent)' }}
+        >
+          {icon}
+        </div>
+        <h2 className="text-[15.5px] font-semibold" style={{ color: 'var(--color-ink)', fontFamily: 'var(--font-display)' }}>{title}</h2>
         {badge && (
           <span
             className="text-[10px] font-bold uppercase tracking-[.05em] px-1.5 py-0.5 rounded-full"
@@ -104,9 +112,9 @@ function Section({
           </span>
         )}
       </div>
-      <p className="text-[13px] -mt-2 mb-3" style={{ color: 'var(--color-ink-3)' }}>{description}</p>
+      <p className="text-[13px] mb-3 ml-[42px]" style={{ color: 'var(--color-ink-3)' }}>{description}</p>
       <div
-        className="rounded-[14px] border px-4"
+        className="rounded-[18px] border px-4"
         style={{
           background: 'var(--color-surface)',
           borderColor: 'var(--color-border)',
@@ -120,6 +128,24 @@ function Section({
     </div>
   );
 }
+
+// ── Icons ───────────────────────────────────────────────────────────────────
+const SparkleIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+  </svg>
+);
+const GaugeIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+    <path d="M12 12 16 8M12 20a8 8 0 1 1 8-8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="12" cy="20" r="1.4" fill="currentColor"/>
+  </svg>
+);
+const ExportIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function SettingsPage() {
@@ -192,7 +218,7 @@ export default function SettingsPage() {
         right={
           <Link
             href="/"
-            className="px-3 py-1.5 rounded text-[13px] font-medium"
+            className="btn-ghost px-3.5 py-1.5 rounded-full text-[13px] font-medium"
             style={{ color: 'var(--color-ink-2)' }}
           >
             ← Back
@@ -200,9 +226,9 @@ export default function SettingsPage() {
         }
       />
 
-      <main className="flex-1 w-full max-w-[640px] mx-auto px-6 py-10 flex flex-col gap-7">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.4px]" style={{ color: 'var(--color-ink)' }}>
+      <main className="flex-1 w-full max-w-[640px] mx-auto px-6 py-10 flex flex-col gap-8">
+        <div className="animate-in">
+          <h1 className="text-[24px] font-bold tracking-[-0.5px]" style={{ color: 'var(--color-ink)' }}>
             Settings
           </h1>
           <p className="text-[13.5px] mt-1" style={{ color: 'var(--color-ink-2)' }}>
@@ -213,12 +239,13 @@ export default function SettingsPage() {
         {/* AI Provider */}
         <Section
           title="AI Provider"
+          icon={<SparkleIcon />}
           badge="Gemini only, for now"
-          description="Off by default — scans and reports work exactly the same either way. Turn on to test AI-generated summaries (Gemini only for now)."
+          description="Off by default — scans and reports work exactly the same either way. Turn on to get an AI-written summary and AI grouping of related issues by root cause (Gemini only for now)."
         >
           <FieldRow
             label="Enable AI"
-            hint="When off, reports always use the built-in deterministic summary."
+            hint="When off, reports always use the built-in deterministic summary and list issues individually, with no grouping."
             control={<Toggle value={settings.enableAi} onChange={(v) => update('enableAi', v)} />}
           />
           <FieldRow
@@ -242,7 +269,7 @@ export default function SettingsPage() {
             hint="Stored only in your browser. Never sent to SiteWatch servers."
             control={
               <div
-                className="flex items-center h-9 rounded-[7px] border overflow-hidden"
+                className="flex items-center h-9 rounded-[9px] border overflow-hidden"
                 style={{ borderColor: 'var(--color-border-2)', background: 'var(--color-surface)', boxShadow: 'var(--shadow-sm)' }}
               >
                 <input
@@ -256,7 +283,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setShowKey((v) => !v)}
-                  className="px-2.5 h-full border-l text-[11px] font-medium"
+                  className="btn-ghost px-2.5 h-full border-l text-[11px] font-medium"
                   style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-3)' }}
                 >
                   {showKey ? 'Hide' : 'Show'}
@@ -276,7 +303,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={handleTestConnection}
                 disabled={testState.status === 'testing' || !settings.apiKey || !settings.enableAi}
-                className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium border transition-colors"
+                className="btn-ghost px-3 py-1.5 rounded-[9px] text-[13px] font-medium border transition-colors"
                 style={{
                   color: 'var(--color-ink-2)',
                   borderColor: 'var(--color-border-2)',
@@ -295,6 +322,7 @@ export default function SettingsPage() {
         {/* Scan Behavior */}
         <Section
           title="Scan Behaviour"
+          icon={<GaugeIcon />}
           description="Control how deep and broad each scan runs."
         >
           <FieldRow
@@ -330,7 +358,7 @@ export default function SettingsPage() {
                 max={500}
                 value={settings.maxPages}
                 onChange={(e) => update('maxPages', Number(e.target.value))}
-                className="w-20 h-9 px-3 rounded-[7px] border text-[13.5px] text-right outline-none"
+                className="w-20 h-9 px-3 rounded-[9px] border text-[13.5px] text-right outline-none"
                 style={{
                   background: 'var(--color-surface)',
                   borderColor: 'var(--color-border-2)',
@@ -356,6 +384,7 @@ export default function SettingsPage() {
         {/* Export */}
         <Section
           title="Export"
+          icon={<ExportIcon />}
           description="The report page always offers PDF, Word, RTF, and JSON — pick which one appears first in that menu."
         >
           <FieldRow
@@ -381,18 +410,16 @@ export default function SettingsPage() {
         </Section>
 
         {/* Footer actions */}
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex items-center justify-between pt-2 animate-in">
           <button
             type="button"
             onClick={handleReset}
-            className="px-4 py-2 rounded-[7px] text-[13.5px] font-medium border transition-colors"
+            className="btn-ghost px-4 py-2 rounded-[10px] text-[13.5px] font-medium border"
             style={{
               color: 'var(--color-ink-2)',
               borderColor: 'var(--color-border-2)',
               background: 'transparent',
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-sunken)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
             Reset to defaults
           </button>
@@ -401,12 +428,7 @@ export default function SettingsPage() {
             type="button"
             onClick={handleSave}
             disabled={!dirty}
-            className="px-5 py-2 rounded-[7px] text-[13.5px] font-semibold text-white transition-opacity"
-            style={{
-              background: 'var(--color-accent)',
-              opacity: dirty ? 1 : 0.45,
-              cursor: dirty ? 'pointer' : 'not-allowed',
-            }}
+            className="btn-primary px-5 py-2 rounded-[10px] text-[13.5px] font-semibold"
           >
             {saved ? '✓ Saved' : 'Save changes'}
           </button>

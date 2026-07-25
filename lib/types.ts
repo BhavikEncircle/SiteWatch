@@ -24,7 +24,8 @@ export type IssueCategory =
   | 'best-practices'
   | 'links'
   | 'images'
-  | 'console';
+  | 'console'
+  | 'layout';
 
 export type ScanStageId =
   | 'init'
@@ -32,6 +33,7 @@ export type ScanStageId =
   | 'links'
   | 'lighthouse'
   | 'accessibility'
+  | 'layout'
   | 'console'
   | 'metadata'
   | 'report';
@@ -86,6 +88,18 @@ export interface Recommendation {
   expectedImprovement?: string;
 }
 
+export interface IssueGroup {
+  id: string;
+  /** Short plain-English root-cause label, e.g. "Inconsistent color tokens across pages". */
+  rootCause: string;
+  /** 1-3 sentence explanation of why these issues share this cause. */
+  explanation: string;
+  /** Ids into ScanReport.issues — always length >= 2. */
+  issueIds: string[];
+  /** Worst severity among member issues. */
+  severity: Severity;
+}
+
 export interface PageResult {
   url: string;
   title: string;
@@ -110,6 +124,9 @@ export interface ScanReport {
   aiSummary: string;
   aiUsed?: boolean;
   aiNote?: string;
+  issueGroups?: IssueGroup[];
+  groupingUsed?: boolean;
+  groupingNote?: string;
   recommendations: Recommendation[];
   pages: PageResult[];
   blockedAccess?: {
@@ -261,7 +278,7 @@ export interface SitemapResult {
 
 export interface LighthouseAudit {
   id: string;
-  category: Exclude<IssueCategory, 'links' | 'images' | 'console'>;
+  category: Exclude<IssueCategory, 'links' | 'images' | 'console' | 'layout'>;
   title: string;
   description: string;
   score: number | null;
@@ -296,6 +313,24 @@ export interface AccessibilityResult {
   pagesChecked: number;
   violationCount: number;
   violations: AccessibilityViolation[];
+}
+
+export interface LayoutFinding {
+  pageUrl: string;
+  kind: 'padding' | 'margin' | 'overlap' | 'overflow';
+  /** Normalized, space-joined class tokens identifying the repeated component. Absent for 'overflow'. */
+  classSignature?: string;
+  /** Group size. Absent for 'overflow'. */
+  elementCount?: number;
+  /** Which box-model sides varied, e.g. ['padding-left', 'padding-right']. Only set for 'padding'/'margin'. */
+  properties?: string[];
+  /** Max variance in px, or overflow amount in px for 'overflow'. */
+  deltaPx?: number;
+}
+
+export interface LayoutResult {
+  pagesChecked: number;
+  findings: LayoutFinding[];
 }
 
 export interface ScanOverview {
@@ -378,6 +413,7 @@ export const SCAN_STAGES: ScanStage[] = [
   { id: 'links',         label: 'Checking links',               status: 'pending' },
   { id: 'lighthouse',    label: 'Running Lighthouse',           status: 'pending' },
   { id: 'accessibility', label: 'Checking accessibility',       status: 'pending' },
+  { id: 'layout',        label: 'Checking layout consistency',  status: 'pending' },
   { id: 'console',       label: 'Collecting browser errors',    status: 'pending' },
   { id: 'metadata',      label: 'Checking SEO and site files',  status: 'pending' },
   { id: 'report',        label: 'Generating report',            status: 'pending' },

@@ -5,6 +5,7 @@ import type {
   DiscoveredLink,
   FailedNetworkRequest,
   ImageResult,
+  LayoutFinding,
   ScanStageId,
 } from '@/lib/types';
 
@@ -22,6 +23,7 @@ export interface PageSnapshot {
   pageErrors: BrowserMessage[];
   failedNetworkRequests: FailedNetworkRequest[];
   accessibilityViolations: AccessibilityViolation[];
+  layoutFindings: LayoutFinding[];
 }
 
 export type ProgressCallback = (

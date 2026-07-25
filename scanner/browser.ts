@@ -4,6 +4,7 @@ import type {
   DiscoveredLink,
   FailedNetworkRequest,
   ImageResult,
+  LayoutFinding,
 } from '@/lib/types';
 import AxeBuilder from '@axe-core/playwright';
 import { load } from 'cheerio';
@@ -144,6 +145,109 @@ async function runAccessibility(page: Page, pageUrl: string): Promise<Accessibil
   }
 }
 
+// Elements sharing the exact same class list were clearly meant to look the
+// same — comparing THOSE (not arbitrary elements) keeps false positives low
+// while still catching real bugs: a broken card in a grid, mismatched
+// button spacing, or a flex/grid bug causing siblings to overlap.
+async function extractLayoutFindings(page: Page, pageUrl: string): Promise<LayoutFinding[]> {
+  try {
+    const findings = await page.evaluate(() => {
+      const SPACING_THRESHOLD_PX = 4;
+      const OVERFLOW_THRESHOLD_PX = 4;
+      const MIN_GROUP_SIZE = 3;
+      const MAX_ELEMENTS = 3000;
+      const MAX_OVERLAP_GROUP_SIZE = 40;
+      const MAX_FINDINGS = 30;
+
+      type RawFinding = {
+        kind: 'padding' | 'margin' | 'overlap' | 'overflow';
+        classSignature?: string;
+        elementCount?: number;
+        properties?: string[];
+        deltaPx?: number;
+      };
+      const results: RawFinding[] = [];
+
+      const docEl = document.documentElement;
+      const overflowPx = docEl.scrollWidth - docEl.clientWidth;
+      if (overflowPx > OVERFLOW_THRESHOLD_PX) {
+        results.push({ kind: 'overflow', deltaPx: Math.round(overflowPx) });
+      }
+
+      const groups = new Map<string, Element[]>();
+      const candidates = Array.from(document.querySelectorAll('[class]')).slice(0, MAX_ELEMENTS);
+      for (const element of candidates) {
+        const raw = typeof element.className === 'string' ? element.className : '';
+        const tokens = raw.trim().split(/\s+/).filter(Boolean);
+        if (tokens.length < 2) continue; // single-utility-class groups are too generic to mean "same component"
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue; // hidden/collapsed
+
+        const signature = [...tokens].sort().join(' '); // order-independent — "btn primary" === "primary btn"
+        const group = groups.get(signature);
+        if (group) group.push(element);
+        else groups.set(signature, [element]);
+      }
+
+      const PADDING_PROPS = ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const;
+      const MARGIN_PROPS = ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'] as const;
+      const toKebab = (prop: string) => prop.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+      for (const [signature, elements] of groups) {
+        if (results.length >= MAX_FINDINGS) break;
+        if (elements.length < MIN_GROUP_SIZE) continue;
+
+        for (const [kind, props] of [['padding', PADDING_PROPS], ['margin', MARGIN_PROPS]] as const) {
+          const varyingProps: string[] = [];
+          let maxDelta = 0;
+          for (const prop of props) {
+            const values = elements.map((el) => parseFloat(getComputedStyle(el)[prop]) || 0);
+            const delta = Math.max(...values) - Math.min(...values);
+            if (delta > SPACING_THRESHOLD_PX) {
+              varyingProps.push(toKebab(prop));
+              maxDelta = Math.max(maxDelta, delta);
+            }
+          }
+          if (varyingProps.length) {
+            results.push({
+              kind,
+              classSignature: signature,
+              elementCount: elements.length,
+              properties: varyingProps,
+              deltaPx: Math.round(maxDelta * 10) / 10,
+            });
+          }
+        }
+
+        if (elements.length <= MAX_OVERLAP_GROUP_SIZE) {
+          let overlapped = false;
+          for (let i = 0; i < elements.length && !overlapped; i += 1) {
+            const a = elements[i].getBoundingClientRect();
+            for (let j = i + 1; j < elements.length; j += 1) {
+              const b = elements[j].getBoundingClientRect();
+              const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (overlapW > SPACING_THRESHOLD_PX && overlapH > SPACING_THRESHOLD_PX) {
+                overlapped = true;
+                break;
+              }
+            }
+          }
+          if (overlapped) {
+            results.push({ kind: 'overlap', classSignature: signature, elementCount: elements.length });
+          }
+        }
+      }
+
+      return results.slice(0, MAX_FINDINGS);
+    });
+
+    return findings.map((finding) => ({ ...finding, pageUrl }));
+  } catch {
+    return [];
+  }
+}
+
 export async function scanBrowserPage(
   context: BrowserContext,
   requestedUrl: string,
@@ -197,6 +301,7 @@ export async function scanBrowserPage(
   const title = await page.title().catch(() => '');
   const images = await extractImages(page, pageUrl).catch(() => []);
   const accessibilityViolations = html ? await runAccessibility(page, pageUrl) : [];
+  const layoutFindings = html ? await extractLayoutFindings(page, pageUrl) : [];
   await page.close();
 
   if (navigationError && !html) throw navigationError;
@@ -215,5 +320,6 @@ export async function scanBrowserPage(
     pageErrors,
     failedNetworkRequests,
     accessibilityViolations,
+    layoutFindings,
   };
 }

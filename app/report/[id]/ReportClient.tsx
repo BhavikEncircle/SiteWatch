@@ -17,7 +17,7 @@ import {
   relativeTime, formatDomain, formatDuration,
   scoreSvgPath,
 } from '@/lib/utils';
-import type { CategoryScores, ScanReport, Issue, Score, Severity, AppSettings } from '@/lib/types';
+import type { CategoryScores, ScanReport, Issue, IssueGroup, Score, Severity, AppSettings } from '@/lib/types';
 
 const EXPORT_OPTIONS: Array<{ value: AppSettings['exportFormat']; label: string }> = [
   { value: 'pdf',  label: 'PDF' },
@@ -87,28 +87,26 @@ function ScoreCard({ label, score, href }: { label: string; score: Score; href: 
   return (
     <a
       href={href}
-      className="flex flex-col gap-2 rounded-[10px] border p-4 no-underline transition-colors"
+      className="card-interactive flex flex-col gap-2 rounded-[20px] border p-4 no-underline"
       style={{
         background: 'var(--color-surface)',
         borderColor: 'var(--color-border)',
         boxShadow: 'var(--shadow-sm)',
         textDecoration: 'none',
       }}
-      onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-      onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
     >
       <p className="text-[11px] font-bold uppercase tracking-[.05em]" style={{ color: 'var(--color-ink-3)' }}>
         {label}
       </p>
       <p
-        className="text-[26px] font-extrabold leading-none tabular"
-        style={{ color: scoreColor(score), fontVariantNumeric: 'tabular-nums' }}
+        className="text-[27px] font-extrabold leading-none tabular"
+        style={{ color: scoreColor(score), fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-display)' }}
       >
         {score ?? '—'}
       </p>
-      <div className="h-[4px] rounded-full overflow-hidden" style={{ background: 'var(--color-sunken)' }}>
+      <div className="h-[5px] rounded-full overflow-hidden" style={{ background: 'var(--color-sunken)' }}>
         <div
-          className="h-full rounded-full"
+          className="h-full rounded-full transition-all duration-700"
           style={{ width: `${score ?? 0}%`, background: scoreColor(score) }}
         />
       </div>
@@ -133,10 +131,8 @@ function IssueRow({ issue }: { issue: Issue }) {
     <div style={{ borderBottom: '1px solid var(--color-border)' }}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+        className="row-hover w-full flex items-center gap-3 px-4 py-3 text-left"
         style={{ background: open ? 'var(--color-sunken)' : 'transparent' }}
-        onMouseEnter={(e) => { if (!open) e.currentTarget.style.background = 'var(--color-sunken)'; }}
-        onMouseLeave={(e) => { if (!open) e.currentTarget.style.background = 'transparent'; }}
       >
         {/* Severity stripe */}
         <div
@@ -201,7 +197,7 @@ function IssueRow({ issue }: { issue: Issue }) {
           </p>
           {issue.element && (
             <div
-              className="rounded-[7px] px-3 py-2 text-[12.5px] font-mono"
+              className="rounded-[10px] px-3 py-2 text-[12.5px] font-mono"
               style={{
                 background: 'var(--color-surface)',
                 border: '1px solid var(--color-border)',
@@ -214,7 +210,7 @@ function IssueRow({ issue }: { issue: Issue }) {
           )}
           {issue.howToFix && (
             <div
-              className="rounded-[7px] px-3 py-2 border-l-[3px]"
+              className="rounded-[10px] px-3 py-2 border-l-[3px]"
               style={{
                 background: 'var(--color-accent-tint)',
                 borderColor: 'var(--color-accent)',
@@ -247,7 +243,7 @@ function IssueRow({ issue }: { issue: Issue }) {
               ].filter(([, value]) => Boolean(value)).map(([label, value]) => (
                 <div
                   key={label}
-                  className="rounded-[7px] px-3 py-2"
+                  className="rounded-[10px] px-3 py-2"
                   style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
                 >
                   <p className="text-[10px] font-bold uppercase tracking-[.05em]" style={{ color: 'var(--color-ink-3)' }}>
@@ -262,7 +258,7 @@ function IssueRow({ issue }: { issue: Issue }) {
           )}
           {issue.visualEvidence && issue.visualEvidence.length > 0 && (
             <div
-              className="rounded-[7px] px-3 py-2"
+              className="rounded-[10px] px-3 py-2"
               style={hasScreenshot
                 ? { background: 'var(--color-surface)', border: '1px solid var(--color-warn)', borderLeft: '3px solid var(--color-warn)' }
                 : { background: 'var(--color-surface)', border: '1px dashed var(--color-border-2)' }}
@@ -283,7 +279,7 @@ function IssueRow({ issue }: { issue: Issue }) {
                     <img
                       src={evidence.dataUrl}
                       alt={evidence.label}
-                      className="mt-2 rounded-[7px] max-w-full h-auto"
+                      className="mt-2 rounded-[10px] max-w-full h-auto"
                       style={{ border: '1px solid var(--color-border-2)', maxHeight: 320 }}
                     />
                   )}
@@ -291,6 +287,65 @@ function IssueRow({ issue }: { issue: Issue }) {
               ))}
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Issue Group Card ─────────────────────────────────────────────────────
+function IssueGroupCard({ group, allIssues }: { group: IssueGroup; allIssues: Issue[] }) {
+  const [open, setOpen] = useState(false);
+  const memberIssues = group.issueIds
+    .map((id) => allIssues.find((issue) => issue.id === id))
+    .filter((issue): issue is Issue => Boolean(issue));
+  if (memberIssues.length < 2) return null;
+
+  return (
+    <div style={{ borderBottom: '1px solid var(--color-border)' }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="row-hover w-full flex items-center gap-3 px-4 py-3 text-left"
+        style={{ background: open ? 'var(--color-sunken)' : 'transparent' }}
+      >
+        <div
+          className="w-[3px] h-7 rounded-full shrink-0"
+          style={{ background: severityColor(group.severity) }}
+        />
+        <span
+          className="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+          style={{ background: 'var(--color-accent)', color: '#fff' }}
+        >
+          AI-grouped
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-[13.5px] font-medium truncate" style={{ color: 'var(--color-ink)' }}>
+            {group.rootCause}
+          </p>
+          <p className="text-[12px] mt-0.5 truncate" style={{ color: 'var(--color-ink-3)' }}>
+            {memberIssues.length} related issues
+          </p>
+        </div>
+        <div
+          className="w-5 h-5 rounded flex items-center justify-center text-[10px] shrink-0 transition-transform"
+          style={{
+            background: 'var(--color-sunken)',
+            color: 'var(--color-ink-3)',
+            transform: open ? 'rotate(90deg)' : 'none',
+          }}
+        >
+          ›
+        </div>
+      </button>
+
+      {open && (
+        <div style={{ background: 'var(--color-sunken)' }}>
+          <p className="px-5 pt-2 pb-3 text-[13px]" style={{ color: 'var(--color-ink-2)' }}>
+            {group.explanation}
+          </p>
+          <div style={{ borderTop: '1px solid var(--color-border)' }}>
+            {memberIssues.map((issue) => <IssueRow key={issue.id} issue={issue} />)}
+          </div>
         </div>
       )}
     </div>
@@ -364,7 +419,7 @@ export default function ReportClient({ id }: { id: string }) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--color-ground)' }}>
         <p className="text-[15px]" style={{ color: 'var(--color-ink-2)' }}>Report not found.</p>
-        <Link href="/" className="text-[13.5px] font-medium" style={{ color: 'var(--color-accent)' }}>
+        <Link href="/" className="link-underline text-[13.5px] font-medium" style={{ color: 'var(--color-accent)' }}>
           ← Back home
         </Link>
       </div>
@@ -393,6 +448,9 @@ export default function ReportClient({ id }: { id: string }) {
   const warnCount = report.issues.filter((i) => i.severity === 'warning').length;
   const passCount = report.issues.filter((i) => i.severity === 'passed').length;
   const filteredIssues = filter === 'all' ? report.issues : report.issues.filter((i) => i.severity === filter);
+  const visibleIssueGroups = (report.issueGroups ?? []).filter((g) => filter === 'all' || g.severity === filter);
+  const groupedIssueIds = new Set(visibleIssueGroups.flatMap((g) => g.issueIds));
+  const ungroupedFilteredIssues = filteredIssues.filter((i) => !groupedIssueIds.has(i.id));
   const scoreGroups = [
     { label: 'Desktop', scores: report.scores.desktop },
     { label: 'Mobile', scores: report.scores.mobile },
@@ -419,7 +477,7 @@ export default function ReportClient({ id }: { id: string }) {
             <div className="relative" ref={exportMenuRef}>
               <button
                 onClick={() => setExportOpen((v) => !v)}
-                className="px-3 py-1.5 rounded-[7px] text-[13px] font-medium border"
+                className="btn-ghost px-3.5 py-1.5 rounded-full text-[13px] font-medium border"
                 style={{
                   color: 'var(--color-ink-2)',
                   borderColor: 'var(--color-border-2)',
@@ -431,17 +489,15 @@ export default function ReportClient({ id }: { id: string }) {
               </button>
               {exportOpen && (
                 <div
-                  className="absolute right-0 top-full mt-1 w-36 rounded-[8px] border py-1 z-50"
-                  style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-md)' }}
+                  className="menu-in absolute right-0 top-full mt-2 w-40 rounded-[12px] border py-1.5 z-50"
+                  style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-lg)' }}
                 >
                   {orderExportOptions(loadSettings().exportFormat).map((option) => (
                     <button
                       key={option.value}
                       onClick={() => { runExport(option.value, report, domain); setExportOpen(false); }}
-                      className="w-full text-left px-3 py-1.5 text-[13px] transition-colors"
+                      className="row-hover w-full text-left px-3.5 py-1.5 text-[13px]"
                       style={{ color: 'var(--color-ink)' }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-sunken)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       {option.label}
                     </button>
@@ -451,8 +507,7 @@ export default function ReportClient({ id }: { id: string }) {
             </div>
             <button
               onClick={() => router.push(`/scan?url=${encodeURIComponent(report.url)}`)}
-              className="px-3 py-1.5 rounded-[7px] text-[13px] font-semibold text-white"
-              style={{ background: 'var(--color-accent)' }}
+              className="btn-primary px-4 py-1.5 rounded-full text-[13px] font-semibold"
             >
               Scan again
             </button>
@@ -462,10 +517,10 @@ export default function ReportClient({ id }: { id: string }) {
 
       {/* Sub-topbar: breadcrumb */}
       <div
-        className="border-b px-6 h-[44px] flex items-center gap-2"
+        className="border-b px-6 h-[46px] flex items-center gap-2"
         style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
       >
-        <Link href="/" className="text-[13px]" style={{ color: 'var(--color-ink-3)', textDecoration: 'none' }}>
+        <Link href="/" className="link-underline text-[13px]" style={{ color: 'var(--color-ink-3)', textDecoration: 'none' }}>
           Scans
         </Link>
         <span style={{ color: 'var(--color-border-2)' }}>›</span>
@@ -481,14 +536,14 @@ export default function ReportClient({ id }: { id: string }) {
 
         {/* Sidebar */}
         <aside
-          className="hidden md:flex flex-col w-[200px] shrink-0 sticky top-[96px] self-start border-r overflow-y-auto"
+          className="hidden md:flex flex-col w-[210px] shrink-0 sticky top-[96px] self-start border-r overflow-y-auto"
           style={{
             background: 'var(--color-surface)',
             borderColor: 'var(--color-border)',
             maxHeight: 'calc(100vh - 96px)',
           }}
         >
-          <div className="py-3">
+          <div className="py-4">
             <p
               className="px-4 text-[10px] font-bold uppercase tracking-[.07em] mb-1"
               style={{ color: 'var(--color-ink-3)' }}
@@ -505,11 +560,11 @@ export default function ReportClient({ id }: { id: string }) {
                 <a
                   key={sec.id}
                   href={`#${sec.id}`}
-                  className="flex items-center gap-2 mx-2 px-2 py-1.5 rounded text-[13px] no-underline transition-colors"
+                  className="flex items-center gap-2 mx-2 px-2.5 py-1.5 rounded-[9px] text-[13px] no-underline transition-all duration-150"
                   style={{
                     background: isActive ? 'var(--color-accent-tint)' : 'transparent',
                     color: isActive ? 'var(--color-accent-deep)' : 'var(--color-ink-2)',
-                    fontWeight: isActive ? 500 : 400,
+                    fontWeight: isActive ? 600 : 400,
                     textDecoration: 'none',
                   }}
                 >
@@ -539,7 +594,7 @@ export default function ReportClient({ id }: { id: string }) {
           <section id="overview">
             {report.blockedAccess && (
               <div
-                className="rounded-[14px] border p-4 mb-4 flex gap-3 items-start"
+                className="rounded-[20px] border p-4 mb-4 flex gap-3 items-start"
                 style={{ background: severityTintColor('critical'), borderColor: severityColor('critical') }}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="shrink-0 mt-0.5" style={{ color: severityColor('critical') }}>
@@ -556,12 +611,12 @@ export default function ReportClient({ id }: { id: string }) {
               </div>
             )}
             <div
-              className="rounded-[14px] border p-6 flex items-center gap-6"
-              style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
+              className="animate-in relative overflow-hidden rounded-[20px] border p-6 flex items-center gap-6"
+              style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow)' }}
             >
-              <ScoreRing score={report.scores.overall} size={84} />
-              <div className="flex flex-col gap-2">
-                <h1 className="text-[20px] font-bold tracking-[-0.4px]" style={{ color: 'var(--color-ink)' }}>
+              <ScoreRing score={report.scores.overall} size={88} />
+              <div className="relative flex flex-col gap-2">
+                <h1 className="text-[21px] font-bold tracking-[-0.4px]" style={{ color: 'var(--color-ink)', fontFamily: 'var(--font-display)' }}>
                   {domain}
                 </h1>
                 <div className="flex items-center gap-2">
@@ -618,7 +673,7 @@ export default function ReportClient({ id }: { id: string }) {
 
             {/* Bar chart */}
             <div
-              className="rounded-[14px] border p-5"
+              className="rounded-[20px] border p-5"
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
             >
               <p className="text-[12px] font-semibold mb-4" style={{ color: 'var(--color-ink-2)' }}>Score breakdown</p>
@@ -713,10 +768,8 @@ export default function ReportClient({ id }: { id: string }) {
                 <button
                   key={sev}
                   onClick={() => { setFilter(sev); document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth' }); }}
-                  className="flex items-center gap-3 rounded-[10px] border p-4 text-left transition-colors"
+                  className="card-interactive flex items-center gap-3 rounded-[20px] border p-4 text-left"
                   style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.borderColor = severityColor(sev))}
-                  onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border)')}
                 >
                   <div
                     className="w-[3px] h-8 rounded-full shrink-0"
@@ -724,8 +777,8 @@ export default function ReportClient({ id }: { id: string }) {
                   />
                   <div>
                     <p
-                      className="text-[24px] font-extrabold leading-none tabular"
-                      style={{ color: severityColor(sev), fontVariantNumeric: 'tabular-nums' }}
+                      className="text-[25px] font-extrabold leading-none tabular"
+                      style={{ color: severityColor(sev), fontVariantNumeric: 'tabular-nums', fontFamily: 'var(--font-display)' }}
                     >
                       {count}
                     </p>
@@ -751,7 +804,7 @@ export default function ReportClient({ id }: { id: string }) {
                   <button
                     key={f}
                     onClick={() => setFilter(f)}
-                    className="px-3 py-1 rounded-full text-[12px] font-medium capitalize transition-colors"
+                    className="px-3.5 py-1 rounded-full text-[12px] font-medium capitalize transition-colors duration-150"
                     style={{
                       background: isActive ? (f === 'all' ? 'var(--color-ink)' : severityTintColor(f as Severity)) : 'var(--color-sunken)',
                       color: isActive ? (f === 'all' ? '#fff' : severityColor(f as Severity)) : 'var(--color-ink-2)',
@@ -765,16 +818,40 @@ export default function ReportClient({ id }: { id: string }) {
               })}
             </div>
 
+            {(visibleIssueGroups.length > 0
+              || (!report.groupingUsed && report.groupingNote && report.groupingNote !== 'AI is turned off in Settings.')) && (
+              <div className="mb-3">
+                {visibleIssueGroups.length > 0 ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[12px] font-medium px-2.5 py-1 rounded-full"
+                    style={{ background: 'var(--color-accent-tint)', color: 'var(--color-accent)' }}
+                  >
+                    🔗 AI grouped {groupedIssueIds.size} issue{groupedIssueIds.size === 1 ? '' : 's'} into{' '}
+                    {visibleIssueGroups.length} root cause{visibleIssueGroups.length === 1 ? '' : 's'}
+                  </span>
+                ) : (
+                  <span className="text-[12px]" style={{ color: 'var(--color-ink-3)' }}>
+                    AI issue grouping was not used for this report: {report.groupingNote}
+                  </span>
+                )}
+              </div>
+            )}
+
             <div
-              className="rounded-[14px] border overflow-hidden"
+              className="rounded-[20px] border overflow-hidden"
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
             >
-              {filteredIssues.length === 0 ? (
+              {visibleIssueGroups.length === 0 && ungroupedFilteredIssues.length === 0 ? (
                 <div className="py-12 flex flex-col items-center gap-2" style={{ color: 'var(--color-ink-3)' }}>
                   <span>No issues for this filter.</span>
                 </div>
               ) : (
-                filteredIssues.map((issue) => <IssueRow key={issue.id} issue={issue} />)
+                <>
+                  {visibleIssueGroups.map((group) => (
+                    <IssueGroupCard key={group.id} group={group} allIssues={report.issues} />
+                  ))}
+                  {ungroupedFilteredIssues.map((issue) => <IssueRow key={issue.id} issue={issue} />)}
+                </>
               )}
             </div>
           </section>
@@ -782,21 +859,21 @@ export default function ReportClient({ id }: { id: string }) {
           {/* ── AI Summary ── */}
           <section id="ai-summary">
             <div
-              className="rounded-[14px] border border-l-[3px] p-5 flex flex-col gap-3"
+              className="rounded-[20px] border border-l-[3px] p-5 flex flex-col gap-3"
               style={{
-                background: 'linear-gradient(135deg, var(--color-surface) 0%, var(--color-accent-tint) 100%)',
+                background: 'var(--color-accent-tint)',
                 borderColor: 'var(--color-border)',
                 borderLeftColor: 'var(--color-accent)',
               }}
             >
               <div className="flex items-center gap-2">
                 <div
-                  className="w-4 h-4 rounded flex items-center justify-center text-[8px] font-black text-white shrink-0"
+                  className="w-5 h-5 rounded-[6px] flex items-center justify-center text-[8px] font-black text-white shrink-0"
                   style={{ background: 'var(--color-accent)' }}
                 >
                   QA
                 </div>
-                <p className="text-[11px] font-bold uppercase tracking-[.06em]" style={{ color: 'var(--color-accent)' }}>
+                <p className="text-[11px] font-bold uppercase tracking-[.06em]" style={{ color: 'var(--color-accent-deep)' }}>
                   Scan Summary
                 </p>
                 <span
@@ -825,7 +902,7 @@ export default function ReportClient({ id }: { id: string }) {
               Recommendations
             </p>
             <div
-              className="rounded-[14px] border overflow-hidden"
+              className="rounded-[20px] border overflow-hidden"
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
             >
               {report.recommendations.length === 0 ? (
@@ -839,8 +916,8 @@ export default function ReportClient({ id }: { id: string }) {
                   style={{ borderBottom: i < report.recommendations.length - 1 ? '1px solid var(--color-border)' : 'none' }}
                 >
                   <div
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 mt-0.5"
-                    style={{ background: 'var(--color-accent-tint)', color: 'var(--color-accent)' }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 mt-0.5 text-white"
+                    style={{ background: 'var(--color-accent)' }}
                   >
                     {i + 1}
                   </div>
@@ -867,7 +944,7 @@ export default function ReportClient({ id }: { id: string }) {
                         ['Difficulty', rec.difficulty],
                         ['Expected improvement', rec.expectedImprovement],
                       ].filter(([, value]) => Boolean(value)).map(([label, value]) => (
-                        <div key={label} className="rounded-[7px] px-3 py-2" style={{ background: 'var(--color-sunken)' }}>
+                        <div key={label} className="rounded-[10px] px-3 py-2" style={{ background: 'var(--color-sunken)' }}>
                           <p className="text-[10px] font-bold uppercase tracking-[.05em]" style={{ color: 'var(--color-ink-3)' }}>
                             {label}
                           </p>
@@ -889,7 +966,7 @@ export default function ReportClient({ id }: { id: string }) {
               Pages Crawled
             </p>
             <div
-              className="rounded-[14px] border overflow-hidden"
+              className="rounded-[20px] border overflow-hidden"
               style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
             >
               <div
@@ -914,9 +991,8 @@ export default function ReportClient({ id }: { id: string }) {
                     {report.pages.map((page, i) => (
                       <tr
                         key={page.url}
+                        className="row-hover"
                         style={{ borderBottom: i < report.pages.length - 1 ? '1px solid var(--color-border)' : 'none' }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--color-sunken)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                       >
                         <td
                           className="px-4 py-3 font-mono"

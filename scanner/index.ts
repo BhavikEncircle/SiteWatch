@@ -4,8 +4,11 @@ import type {
   AssetsResult,
   BrokenLinksResult,
   CategoryScores,
+  CrawledPage,
   ConsoleScanResult,
   Issue,
+  IssueGroup,
+  LayoutResult,
   LighthouseResult,
   LighthouseResultSet,
   Recommendation,
@@ -25,6 +28,7 @@ import { checkBrokenLinks } from './modules/broken-links';
 import { analyzeConsoleErrors } from './modules/console-errors';
 import { checkImages } from './modules/images';
 import { analyzeAccessibility } from './modules/accessibility';
+import { analyzeLayout } from './modules/layout';
 import { analyzeSeo } from './modules/seo';
 import { scanRobots } from './modules/robots';
 import { scanSitemap } from './modules/sitemap';
@@ -67,6 +71,7 @@ function categoryLabel(category: Issue['category']): string {
     links: 'links',
     images: 'images',
     console: 'browser console',
+    layout: 'layout',
   };
   return labels[category];
 }
@@ -80,6 +85,7 @@ function defaultWhy(category: Issue['category']): string {
     links: 'Broken or indirect links interrupt user journeys and can prevent crawlers from reaching important pages.',
     images: 'Image problems create missing visual content, confusing placeholders, or inaccessible media.',
     console: 'Runtime errors and failed requests can break user interactions even when the page initially appears loaded.',
+    layout: 'Inconsistent spacing, overlapping content, or horizontal overflow make a site look unpolished and can hide or obscure content, especially on smaller screens.',
   };
   return reasons[category];
 }
@@ -93,6 +99,7 @@ function defaultAudience(category: Issue['category']): string {
     links: 'Visitors following navigation paths and crawlers discovering site content.',
     images: 'Sighted users expecting visual context and assistive technology users needing alternatives.',
     console: 'Users interacting with affected features and developers maintaining the page.',
+    layout: 'All visitors, especially on mobile and smaller viewports where cramped or overlapping layouts are most visible.',
   };
   return audiences[category];
 }
@@ -119,6 +126,7 @@ function expectedImprovement(category: Issue['category'], severity: Severity): s
     links: severity === 'critical' ? 'Restores a broken visitor path.' : 'Reduces avoidable redirects or unreachable destinations.',
     images: severity === 'critical' ? 'Restores missing visual content.' : 'Improves media quality and accessibility.',
     console: severity === 'critical' ? 'Prevents visible feature breakage or crashes.' : 'Reduces runtime noise and failed background behavior.',
+    layout: 'Improves visual consistency and removes broken/overlapping layout for visitors.',
   };
   return improvements[category];
 }
@@ -296,6 +304,9 @@ function createIssues(input: {
   robots: RobotsResult;
   sitemap: SitemapResult;
   accessibility: AccessibilityResult;
+  layout: LayoutResult;
+  pages: CrawledPage[];
+  blockedAccess?: ScanReport['blockedAccess'];
 }): Issue[] {
   const issues: Issue[] = [];
   let sequence = 0;
@@ -443,6 +454,41 @@ function createIssues(input: {
     });
   }
 
+  // Broken-links only checks URLs discovered as links on other pages, so the
+  // entry/start URL itself (never a "discovered link" of anything) can 404
+  // or 500 on direct navigation without anything else in the report noticing
+  // — e.g. an SPA missing a host-level rewrite rule for deep links.
+  const flaggedLinkUrls = new Set(input.brokenLinks.brokenLinks.map((link) => link.url));
+  const entryPageUrl = input.pages[0]?.url;
+  for (const page of input.pages) {
+    const isBadStatus = page.statusCode === null || page.statusCode >= 400;
+    if (!isBadStatus) continue;
+    if (flaggedLinkUrls.has(page.url)) continue;
+    // Bot-protection challenges on the entry page already get a dedicated,
+    // more informative blockedAccess banner elsewhere in the report.
+    if (input.blockedAccess && page.url === entryPageUrl) continue;
+
+    add({
+      severity: 'critical',
+      category: 'links',
+      title: page.statusCode ? `Page returned HTTP ${page.statusCode}` : 'Page failed to load',
+      description: page.statusCode
+        ? `${page.url} returned HTTP ${page.statusCode} when requested directly.`
+        : `${page.url} did not return a usable response when requested directly.`,
+      page: pageLabel(page.url),
+      element: page.url,
+      howToFix: 'Confirm the server returns a successful response for this URL when requested directly (not only via in-app client-side navigation). For single-page apps, check hosting rewrite/redirect rules (e.g. a Netlify `_redirects` or `netlify.toml` history-fallback rule) so deep links don\'t 404 before your client router loads.',
+      currentImpact: 'Visitors, search engines, or shared links that reach this URL directly get an error instead of the page.',
+      estimatedEffort: '5–30 minutes',
+      difficulty: 'Medium',
+      visualEvidence: [{
+        type: 'network',
+        label: page.statusCode ? `HTTP ${page.statusCode}` : 'No response',
+        url: page.url,
+      }],
+    });
+  }
+
   for (const image of input.assets.missingImages) {
     add({
       severity: 'critical',
@@ -532,6 +578,55 @@ function createIssues(input: {
       visualEvidence: violation.targets.length
         ? [{ type: 'element', label: 'Affected accessibility target', selector: violation.targets[0] }]
         : undefined,
+    });
+  }
+
+  const classSelector = (signature: string) => `.${signature.trim().split(/\s+/).join('.')}`;
+  for (const finding of input.layout.findings) {
+    if (finding.kind === 'overflow') {
+      add({
+        severity: 'warning',
+        category: 'layout',
+        title: 'Page content is wider than the viewport',
+        description: `The page requires horizontal scrolling — content is approximately ${finding.deltaPx}px wider than the visible viewport.`,
+        page: pageLabel(finding.pageUrl),
+        howToFix: 'Find the element(s) exceeding the viewport width (e.g. a fixed-width element, unwrapped table, or missing max-width/overflow handling) and constrain them to the container.',
+        currentImpact: 'Visitors, especially on mobile, see unwanted horizontal scrolling instead of a clean layout.',
+        estimatedEffort: '20–60 minutes',
+        difficulty: 'Medium',
+      });
+      continue;
+    }
+
+    const selector = classSelector(finding.classSignature ?? '');
+    if (finding.kind === 'overlap') {
+      add({
+        severity: 'warning',
+        category: 'layout',
+        title: 'Overlapping elements in a repeated component',
+        description: `${finding.elementCount} elements sharing the class "${selector}" overlap each other on the page.`,
+        page: pageLabel(finding.pageUrl),
+        element: selector,
+        howToFix: 'Check the flex/grid sizing, wrapping, or positioning rules for these repeated elements — they are likely stacking on top of each other.',
+        currentImpact: 'Visitors may see garbled or hidden content where these elements overlap.',
+        estimatedEffort: '15–45 minutes',
+        difficulty: 'Medium',
+      });
+      continue;
+    }
+
+    // padding / margin
+    add({
+      severity: 'warning',
+      category: 'layout',
+      title: `Inconsistent ${finding.kind} across repeated elements`,
+      description: `${finding.elementCount} elements sharing the class "${selector}" have different ${(finding.properties ?? []).join(', ')} (up to ${finding.deltaPx}px difference).`,
+      page: pageLabel(finding.pageUrl),
+      element: selector,
+      howToFix: 'Align the spacing values for these repeated elements (e.g. a shared component or utility class) so they render consistently.',
+      currentImpact: 'The repeated elements look visibly inconsistent to visitors.',
+      estimatedEffort: '15–45 minutes',
+      difficulty: 'Medium',
     });
   }
 
@@ -652,6 +747,16 @@ ${topIssues}
 Write the summary now, plain text only.`;
 }
 
+// Gemini can hit maxOutputTokens mid-sentence, which otherwise ships a
+// visibly broken half-sentence summary. If the response doesn't already end
+// on a sentence boundary, back up to the last one instead of showing it raw.
+function trimToLastSentence(text: string): string {
+  const trimmed = text.trim();
+  if (/[.!?]["')\]]?$/.test(trimmed)) return trimmed;
+  const lastBoundary = Math.max(trimmed.lastIndexOf('. '), trimmed.lastIndexOf('! '), trimmed.lastIndexOf('? '));
+  return lastBoundary > 20 ? trimmed.slice(0, lastBoundary + 1).trim() : trimmed;
+}
+
 async function generateAiSummary(
   fallback: string,
   report: Pick<ScanReport, 'domain' | 'scores' | 'meta' | 'issues'>,
@@ -668,13 +773,131 @@ async function generateAiSummary(
     const text = await provider.generateText(buildAiSummaryPrompt(report), {
       timeoutMs: 12_000,
       maxRetries: 1,
-      maxOutputTokens: 400,
+      maxOutputTokens: 700,
     });
     if (!text.trim()) return { text: fallback, usedAi: false, note: 'AI returned an empty response.' };
-    return { text: text.trim(), usedAi: true };
+    return { text: trimToLastSentence(text), usedAi: true };
   } catch (error) {
     // AI must never block or fail a scan — keep the deterministic summary, but say why.
     return { text: fallback, usedAi: false, note: error instanceof Error ? error.message : 'AI request failed.' };
+  }
+}
+
+const MAX_GROUPING_ISSUES = 40;
+
+function worstSeverity(severities: Severity[]): Severity {
+  const rank: Record<Severity, number> = { critical: 0, warning: 1, passed: 2 };
+  return severities.reduce((worst, current) => (rank[current] < rank[worst] ? current : worst), 'passed' as Severity);
+}
+
+function buildIssueGroupingPrompt(issues: Issue[]): string {
+  const actionable = issues.filter((issue) => issue.severity !== 'passed').slice(0, MAX_GROUPING_ISSUES);
+  const lines = actionable
+    .map((issue) => `- id: ${issue.id} | ${issue.category} | ${issue.page} | ${issue.title} | ${issue.description}`)
+    .join('\n');
+
+  return `You are a website QA assistant. Below is a flat list of issues found during an automated scan. Some of these issues share one underlying root cause (e.g. the same missing design token, the same broken component, the same misconfiguration repeated across pages).
+
+Group ONLY issues that plausibly share one underlying root cause, and only when a group has 2 or more issues. Leave unrelated or one-off issues out entirely — do not force every issue into a group.
+
+Respond with STRICT JSON only: an array of objects shaped like:
+[{"rootCause": "short plain-English root cause label", "explanation": "one short sentence explaining why these issues share this cause", "issueIds": ["issue-3", "issue-7"]}]
+
+Keep "explanation" to a single short sentence — brevity matters more than detail here. No markdown code fences, no prose outside the JSON array. If nothing groups, respond with [].
+
+Issues:
+${lines}`;
+}
+
+// Finds the first top-level JSON array in the text, tolerating leading/
+// trailing prose the model adds despite instructions. If the response was
+// cut off mid-array (hit the token limit), salvages whatever complete
+// objects came before the cutoff instead of discarding the whole response.
+function extractJsonArray(text: string): string | null {
+  const start = text.indexOf('[');
+  if (start === -1) return null;
+
+  let depth = 0;
+  let lastCompleteObjectEnd = -1;
+  for (let i = start; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '[' || char === '{') depth += 1;
+    else if (char === ']' || char === '}') {
+      depth -= 1;
+      if (char === '}' && depth === 1) lastCompleteObjectEnd = i;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return lastCompleteObjectEnd > start ? `${text.slice(start, lastCompleteObjectEnd + 1)}]` : null;
+}
+
+function parseIssueGroups(raw: string, issues: Issue[]): IssueGroup[] {
+  const validIds = new Map(issues.map((issue) => [issue.id, issue] as const));
+  const stripped = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '');
+  const jsonText = extractJsonArray(stripped);
+  if (!jsonText) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const claimedIds = new Set<string>();
+  const groups: IssueGroup[] = [];
+
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { rootCause, explanation, issueIds } = entry as Record<string, unknown>;
+    if (typeof rootCause !== 'string' || !rootCause.trim()) continue;
+    if (typeof explanation !== 'string' || !explanation.trim()) continue;
+    if (!Array.isArray(issueIds)) continue;
+
+    const memberIds = issueIds
+      .filter((id): id is string => typeof id === 'string' && validIds.has(id) && !claimedIds.has(id));
+    if (memberIds.length < 2) continue;
+
+    memberIds.forEach((id) => claimedIds.add(id));
+    groups.push({
+      id: `group-${groups.length + 1}`,
+      rootCause: rootCause.trim(),
+      explanation: explanation.trim(),
+      issueIds: memberIds,
+      severity: worstSeverity(memberIds.map((id) => validIds.get(id)!.severity)),
+    });
+  }
+
+  return groups;
+}
+
+async function generateIssueGroups(
+  issues: Issue[],
+  ai: { enableAi?: boolean; aiProvider?: AppSettings['aiProvider']; apiKey?: string },
+): Promise<{ groups: IssueGroup[]; usedAi: boolean; note?: string }> {
+  if (!ai.enableAi) return { groups: [], usedAi: false, note: 'AI is turned off in Settings.' };
+  if (!ai.apiKey) return { groups: [], usedAi: false, note: 'No API key configured.' };
+  if (!ai.aiProvider) return { groups: [], usedAi: false, note: 'No AI provider selected.' };
+
+  const provider = getAiProvider(ai.aiProvider, ai.apiKey);
+  if (!provider) return { groups: [], usedAi: false, note: `Provider "${ai.aiProvider}" is not wired up yet — only Gemini is supported so far.` };
+
+  const actionableCount = issues.filter((issue) => issue.severity !== 'passed').length;
+  if (actionableCount < 2) return { groups: [], usedAi: false };
+
+  try {
+    const text = await provider.generateText(buildIssueGroupingPrompt(issues), {
+      timeoutMs: 15_000,
+      maxRetries: 1,
+      maxOutputTokens: 2048,
+    });
+    const groups = parseIssueGroups(text, issues);
+    if (!groups.length) return { groups: [], usedAi: false, note: 'AI did not return any groupings.' };
+    return { groups, usedAi: true };
+  } catch (error) {
+    // AI must never block or fail a scan — keep issues ungrouped, but say why.
+    return { groups: [], usedAi: false, note: error instanceof Error ? error.message : 'AI request failed.' };
   }
 }
 
@@ -751,6 +974,10 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
   const accessibility = analyzeAccessibility(crawl.snapshots);
   onProgress?.('accessibility', 'done', `Found ${accessibility.violationCount} accessibility violation${accessibility.violationCount === 1 ? '' : 's'}.`);
 
+  onProgress?.('layout', 'active', 'Checking spacing, overlap, and viewport overflow.');
+  const layout = analyzeLayout(crawl.snapshots);
+  onProgress?.('layout', 'done', `Found ${layout.findings.length} layout issue${layout.findings.length === 1 ? '' : 's'}.`);
+
   onProgress?.('metadata', 'active', 'Checking page metadata, robots.txt, and sitemap XML.');
   const seo = analyzeSeo(crawl.snapshots);
   // Sitemap lookup depends on robots' sitemap references, so that pair stays
@@ -802,6 +1029,9 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
     robots,
     sitemap,
     accessibility,
+    layout,
+    pages: crawl.result.pages,
+    blockedAccess,
   });
 
   if (options.enableAi) {
@@ -882,6 +1112,15 @@ export async function scanWebsite(rawUrl: string, options: RunScanOptions = {}):
   report.aiSummary = aiResult.text;
   report.aiUsed = aiResult.usedAi;
   report.aiNote = aiResult.note;
+
+  const groupingResult = await generateIssueGroups(issues, {
+    enableAi: options.enableAi,
+    aiProvider: options.aiProvider,
+    apiKey: options.apiKey,
+  });
+  report.issueGroups = groupingResult.groups;
+  report.groupingUsed = groupingResult.usedAi;
+  report.groupingNote = groupingResult.note;
 
   const result: ScanApiResponse = {
     overview: {

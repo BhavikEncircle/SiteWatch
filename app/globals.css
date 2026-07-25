@@ -2,51 +2,70 @@
 
 @theme inline {
   /* ── Surfaces ── */
-  --color-ground:    #F4F6FA;
-  --color-surface:   #FFFFFF;
-  --color-sunken:    #EDF0F5;
+  --color-ground:      #F7F8FA;
+  --color-ground-2:    #F0F3F8;
+  --color-surface:     #FFFFFF;
+  --color-sunken:      #F1F3F7;
 
   /* ── Borders ── */
-  --color-border:    #DDE1EC;
-  --color-border-2:  #C6CCDA;
+  --color-border:      #E4E7EE;
+  --color-border-2:    #D2D7E2;
 
   /* ── Text ── */
-  --color-ink:       #0A1323;
-  --color-ink-2:     #47556A;
-  --color-ink-3:     #8B95A6;
+  --color-ink:         #12151F;
+  --color-ink-2:       #545B6C;
+  --color-ink-3:       #8B92A3;
 
-  /* ── Accent (cobalt) ── */
-  --color-accent:     #0052CC;
-  --color-accent-dim: #0042A8;
-  --color-accent-tint:#EBF0FF;
-  --color-accent-deep:#003080;
+  /* ── Accent (blue) ── */
+  --color-accent:       #2563EB;
+  --color-accent-dim:   #1D4ED8;
+  --color-accent-tint:  #E9F0FE;
+  --color-accent-deep:  #1E3A8A;
 
   /* ── Semantic ── */
-  --color-pass:      #166534;
-  --color-pass-tint: #DCFCE7;
-  --color-warn:      #92400E;
-  --color-warn-tint: #FEF3C7;
-  --color-crit:      #991B1B;
-  --color-crit-tint: #FEE2E2;
-  --color-info:      #0C4A6E;
-  --color-info-tint: #E0F2FE;
+  --color-pass:       #15803D;
+  --color-pass-tint:  #DCFCE7;
+  --color-warn:       #B45309;
+  --color-warn-tint:  #FEF3C7;
+  --color-crit:       #B91C1C;
+  --color-crit-tint:  #FEE2E2;
+  --color-info:       #0369A1;
+  --color-info-tint:  #E0F2FE;
 
   /* ── Typography ── */
-  --font-sans: var(--font-geist-sans), "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), "SF Mono", "Fira Code", ui-monospace, monospace;
+  --font-sans:    var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-sora), var(--font-inter), system-ui, sans-serif;
+  --font-mono:    var(--font-jbmono), "SF Mono", "Fira Code", ui-monospace, monospace;
 
   /* ── Radii ── */
-  --radius-xs: 3px;
-  --radius-sm: 5px;
-  --radius:    7px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 16px;
+  --radius-xs:  6px;
+  --radius-sm:  8px;
+  --radius:     10px;
+  --radius-md:  14px;
+  --radius-lg:  18px;
+  --radius-xl:  24px;
+  --radius-2xl: 30px;
 
   /* ── Shadows ── */
-  --shadow-sm: 0 1px 2px rgba(10,19,35,.06), 0 0 0 1px rgba(10,19,35,.07);
-  --shadow:    0 3px 10px rgba(10,19,35,.08), 0 0 0 1px rgba(10,19,35,.07);
-  --shadow-lg: 0 8px 24px rgba(10,19,35,.10), 0 0 0 1px rgba(10,19,35,.07);
+  --shadow-sm:   0 1px 2px rgba(18,21,31,.05), 0 1px 1px rgba(18,21,31,.04);
+  --shadow:      0 6px 20px rgba(18,21,31,.06), 0 1px 3px rgba(18,21,31,.05);
+  --shadow-lg:   0 16px 40px rgba(18,21,31,.10), 0 4px 10px rgba(18,21,31,.05);
+  /* Soft ambient blue glow — used on hover/focus states, never as a fill */
+  --shadow-glow: 0 8px 28px rgba(37,99,235,.25);
+  /* Gradient hover glow — the one deliberate gradient in the app. box-shadow
+     can't render a true gradient, so this layers 3 offset, differently-hued
+     shadows (blue/violet/cyan — no pink) to fake one. Because it's real
+     box-shadow, it's guaranteed by the CSS spec to render only outside the
+     element's own border box, never over its own background/content — no
+     "washed card" risk regardless of element size. */
+  --shadow-glow-gradient:
+    -10px 8px 30px rgba(37,99,235,.30),
+    10px -6px 28px rgba(124,58,237,.26),
+    0px 14px 34px rgba(6,182,212,.22);
+  --shadow-glow-gradient-sm:
+    -5px 4px 16px rgba(37,99,235,.35),
+    5px -3px 15px rgba(124,58,237,.28),
+    0px 7px 18px rgba(6,182,212,.24);
 }
 
 /* ── Reset ── */
@@ -62,10 +81,15 @@ body {
   line-height: 1.65;
 }
 
-h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
+h1, h2, h3, h4, h5, h6 { text-wrap: balance; font-family: var(--font-display); }
 
-/* ── Focus ring ── */
-:focus-visible {
+a { color: inherit; }
+
+/* ── Focus ring ──
+   :where() keeps this at zero specificity so any element that defines its
+   own focus treatment (e.g. outline-none + a custom border/glow) wins
+   automatically, instead of fighting a mismatched default outline. */
+:where(:focus-visible) {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
@@ -85,3 +109,135 @@ h1, h2, h3, h4, h5, h6 { text-wrap: balance; }
 
 /* ── Mono path ── */
 .mono { font-family: var(--font-mono); }
+
+/* ── Glass surfaces (nav) ── */
+.glass {
+  background: rgba(247, 248, 250, 0.75);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* ── Gradient hover glow ──
+   Real box-shadow (see --shadow-glow-gradient above) — by spec, box-shadow
+   only ever paints outside an element's own border box, never over its own
+   background, so this can't "wash" a card's interior regardless of size.
+   Applied consistently across every interactive surface below — same one
+   gradient everywhere. `!important` on every rule here is load-bearing, not
+   decorative: several usages (ScoreCard, recent-scan cards, export buttons)
+   set an inline `boxShadow` style, which otherwise beats a plain class rule
+   regardless of :hover/:focus-within specificity — only `!important` in the
+   stylesheet can win over a non-important inline style. */
+
+/* ── Field focus (e.g. search box) ──
+   :focus-within reacts to the actual DOM focus state directly, so it works
+   even when an input is focused natively before React hydrates (autoFocus). */
+.search-field:focus-within {
+  border-color: var(--color-accent) !important;
+}
+.search-field:hover {
+  box-shadow: var(--shadow-glow-gradient-sm) !important;
+}
+.search-field:focus-within {
+  box-shadow: var(--shadow-glow-gradient) !important;
+}
+
+/* ── Interactive cards ── */
+.card-interactive {
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-glow-gradient) !important;
+  border-color: var(--color-border-2);
+}
+
+/* ── Buttons ── */
+.btn-primary {
+  background: var(--color-accent);
+  color: #fff;
+  transition: box-shadow .2s ease, background-color .18s ease;
+}
+.btn-primary:hover {
+  background: var(--color-accent-dim);
+  box-shadow: var(--shadow-glow-gradient-sm) !important;
+}
+.btn-primary:active { box-shadow: none; }
+.btn-primary:disabled { opacity: .5; box-shadow: none; cursor: not-allowed; }
+
+.btn-ghost {
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .2s ease;
+}
+.btn-ghost:hover {
+  background: var(--color-sunken);
+  border-color: var(--color-border-2);
+  box-shadow: var(--shadow-glow-gradient-sm) !important;
+}
+
+.link-underline {
+  position: relative;
+  text-decoration: none;
+}
+.link-underline::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 100%; bottom: -2px;
+  height: 1.5px;
+  background: currentColor;
+  transition: right .18s ease;
+}
+.link-underline:hover::after { right: 0; }
+
+/* ── Row hover (issue lists, tables) ── */
+.row-hover { transition: background-color .15s ease; }
+.row-hover:hover { background: var(--color-sunken); }
+
+/* ── Skeleton shimmer ── */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-sunken);
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(100%); }
+}
+
+/* ── Entrance animation ── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-in {
+  animation: fadeInUp .45s ease both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.menu-in { animation: fadeIn .12s ease both; }
+
+/* ── Ambient background glow — single soft light, static (no motion) ──
+   Same blue→violet family as the hover glow, just softer — ties the page
+   together without introducing a second, unrelated gradient. */
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(37,99,235,.30) 0%, rgba(124,58,237,.16) 55%, transparent 75%);
+}
+
+/* ── Pulse (active/running state indicator) ── */
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,.35); }
+  50%      { box-shadow: 0 0 0 6px rgba(37,99,235,0); }
+}
+.pulse-active { animation: pulseGlow 1.8s ease-in-out infinite; }

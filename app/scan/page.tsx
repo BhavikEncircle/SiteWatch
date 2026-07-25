@@ -131,12 +131,16 @@ function ScanContent() {
   if (!url) return null;
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: 'var(--color-ground)' }}>
+    <div className="min-h-screen flex flex-col relative overflow-hidden" style={{ background: 'var(--color-ground)' }}>
+      <div
+        className="blob w-[380px] h-[380px] -top-32 right-[-120px]"
+        style={{ opacity: 0.3 }}
+      />
       <Nav
         right={
           <button
             onClick={() => { abortRef.current?.abort(); router.push('/'); }}
-            className="px-3 py-1.5 rounded text-[13px] font-medium"
+            className="btn-ghost px-3.5 py-1.5 rounded-full text-[13px] font-medium"
             style={{ color: 'var(--color-crit)', background: 'var(--color-crit-tint)' }}
           >
             Cancel
@@ -144,23 +148,34 @@ function ScanContent() {
         }
       />
 
-      <main className="flex-1 w-full max-w-[560px] mx-auto px-6 py-10 flex flex-col gap-6">
+      <main className="relative flex-1 w-full max-w-[580px] mx-auto px-6 py-10 flex flex-col gap-6">
 
         {/* Header card */}
         <div
-          className="rounded-[14px] border p-5"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
+          className="rounded-[18px] border p-6 animate-in"
+          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow)' }}
         >
-          <div className="flex items-start justify-between gap-3 mb-4">
-            <div>
-              <p className="text-[15px] font-semibold" style={{ color: 'var(--color-ink)' }}>{domain}</p>
-              <p className="text-[12.5px] mt-0.5 font-mono" style={{ color: 'var(--color-ink-3)', fontFamily: 'var(--font-mono)' }}>
-                {url.length > 50 ? url.slice(0, 50) + '…' : url}
-              </p>
+          <div className="flex items-start justify-between gap-3 mb-5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 pulse-active"
+                style={{ background: 'var(--color-accent-tint)' }}
+              >
+                <span
+                  className="w-4 h-4 rounded-full border-2 border-t-transparent animate-spin"
+                  style={{ borderColor: 'var(--color-accent)', borderTopColor: 'transparent' }}
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[15.5px] font-semibold truncate" style={{ color: 'var(--color-ink)', fontFamily: 'var(--font-display)' }}>{domain}</p>
+                <p className="text-[12.5px] mt-0.5 font-mono truncate" style={{ color: 'var(--color-ink-3)', fontFamily: 'var(--font-mono)' }}>
+                  {url.length > 50 ? url.slice(0, 50) + '…' : url}
+                </p>
+              </div>
             </div>
             <span
-              className="text-[13px] font-mono tabular shrink-0 mt-0.5"
-              style={{ color: 'var(--color-ink-3)', fontFamily: 'var(--font-mono)' }}
+              className="text-[13px] font-mono tabular shrink-0 mt-0.5 px-2 py-1 rounded-[7px]"
+              style={{ color: 'var(--color-ink-2)', fontFamily: 'var(--font-mono)', background: 'var(--color-sunken)' }}
             >
               {formatElapsed(elapsed)}
             </span>
@@ -169,7 +184,7 @@ function ScanContent() {
           {/* Progress bar */}
           <div className="flex items-center gap-3">
             <div
-              className="flex-1 h-[4px] rounded-full overflow-hidden"
+              className="flex-1 h-[6px] rounded-full overflow-hidden"
               style={{ background: 'var(--color-sunken)' }}
             >
               <div
@@ -178,15 +193,15 @@ function ScanContent() {
               />
             </div>
             <span
-              className="text-[12px] font-semibold tabular w-8 text-right shrink-0"
-              style={{ color: 'var(--color-accent)', fontVariantNumeric: 'tabular-nums' }}
+              className="text-[13px] font-bold tabular w-9 text-right shrink-0"
+              style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--color-accent)' }}
             >
               {progress}%
             </span>
           </div>
 
           {currentDetail && (
-            <p className="text-[12px] mt-2" style={{ color: 'var(--color-ink-3)' }}>
+            <p className="text-[12px] mt-3" style={{ color: 'var(--color-ink-3)' }}>
               {currentDetail}
             </p>
           )}
@@ -194,8 +209,8 @@ function ScanContent() {
 
         {/* Stage list */}
         <div
-          className="rounded-[14px] border overflow-hidden"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)' }}
+          className="rounded-[18px] border overflow-hidden animate-in"
+          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-sm)', animationDelay: '60ms' }}
         >
           {stages.map((stage, i) => {
             const isDone = stage.status === 'done';
@@ -206,16 +221,16 @@ function ScanContent() {
             return (
               <div
                 key={stage.id}
-                className="flex items-center gap-3 px-4 py-2.5"
+                className="flex items-center gap-3 px-4 py-3 transition-colors duration-300"
                 style={{
                   background: isActive ? 'var(--color-accent-tint)' : 'transparent',
-                  opacity: isPending ? 0.38 : 1,
+                  opacity: isPending ? 0.4 : 1,
                   borderBottom: i < stages.length - 1 ? `1px solid var(--color-border)` : 'none',
                 }}
               >
                 {/* Icon */}
                 <div
-                  className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                  className={`w-5.5 h-5.5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 transition-all duration-300 ${isActive ? 'pulse-active' : ''}`}
                   style={{
                     background: isDone
                       ? 'var(--color-pass-tint)'
@@ -239,7 +254,7 @@ function ScanContent() {
                 {/* Label */}
                 <span
                   className="flex-1 text-[13.5px]"
-                  style={{ color: isActive ? 'var(--color-accent-deep)' : 'var(--color-ink-2)', fontWeight: isActive ? 500 : 400 }}
+                  style={{ color: isActive ? 'var(--color-accent-deep)' : 'var(--color-ink-2)', fontWeight: isActive ? 600 : 400 }}
                 >
                   {stage.label}
                 </span>
@@ -247,7 +262,7 @@ function ScanContent() {
                 {/* Status chip */}
                 {!isPending && (
                   <span
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                    className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
                     style={{
                       background: isDone ? 'var(--color-pass-tint)' : isError ? 'var(--color-crit-tint)' : 'var(--color-accent-tint)',
                       color: isDone ? 'var(--color-pass)' : isError ? 'var(--color-crit)' : 'var(--color-accent)',
@@ -264,7 +279,7 @@ function ScanContent() {
         {/* Error state */}
         {error && (
           <div
-            className="rounded-[10px] border p-4 text-[13.5px]"
+            className="rounded-[14px] border p-4 text-[13.5px] animate-in"
             style={{ background: 'var(--color-crit-tint)', borderColor: 'var(--color-crit)', color: 'var(--color-crit)' }}
           >
             <strong>Scan failed:</strong> {error}
@@ -276,14 +291,14 @@ function ScanContent() {
           <div>
             <button
               onClick={() => setShowLog((v) => !v)}
-              className="text-[12.5px] font-medium"
+              className="text-[12.5px] font-medium link-underline"
               style={{ color: 'var(--color-ink-3)' }}
             >
               {showLog ? '▲ Hide' : '▼ Show'} details
             </button>
             {showLog && (
               <div
-                className="mt-2 rounded-[10px] border p-3 flex flex-col gap-1.5 font-mono text-[12px]"
+                className="mt-2 rounded-[14px] border p-3 flex flex-col gap-1.5 font-mono text-[12px] animate-in"
                 style={{
                   background: 'var(--color-surface)',
                   borderColor: 'var(--color-border)',
@@ -307,7 +322,10 @@ export default function ScanPage() {
   return (
     <Suspense fallback={
       <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--color-ground)' }}>
-        <span style={{ color: 'var(--color-ink-3)' }}>Loading…</span>
+        <span
+          className="w-6 h-6 rounded-full border-2 border-t-transparent animate-spin"
+          style={{ borderColor: 'var(--color-accent)', borderTopColor: 'transparent' }}
+        />
       </div>
     }>
       <ScanContent />

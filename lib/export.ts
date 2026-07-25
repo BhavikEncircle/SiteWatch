@@ -76,7 +76,7 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 export function exportJson(report: ScanReport, domain: string, includeAi: boolean) {
-  const data = includeAi ? report : { ...report, aiSummary: '', recommendations: [] };
+  const data = includeAi ? report : { ...report, aiSummary: '', recommendations: [], issueGroups: [] };
   triggerDownload(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `${domain}-sitewatch-report.json`);
 }
 
